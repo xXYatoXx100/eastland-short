@@ -24,9 +24,9 @@ DUCK_DB = -3.0                   # music dip while the voice speaks (key = words
 # music level per section, LU relative to the voice in that section (after ducking); "+3 dB music" standard
 # (user standard: bed -10 instead of the old -13; sway/swing deliberately softer and warmer, rule/tourists leave room
 # for the hammer blows and the strolling footsteps)
-MUSIC_TARGET = {"hook": -9.5, "tank": -11.0, "leak": -13.0, "groan": -12.0, "pump": -10.5, "tear": -9.0,
-                "wave": -9.5, "engine": -12.0, "lift": -9.5, "pause": -15.0, "thick": -11.0, "mountain": -9.0,
-                "killed": -12.5, "mountainof": -11.0, "rule": -11.5, "memory": -13.5}
+MUSIC_TARGET = {"hook": -9.5, "picnic": -11.0, "boarders": -10.5, "lifeboats": -10.0, "list": -11.0,
+                "capsize": -9.0, "deadpan": -15.0, "bowl": -13.0, "bookshelf": -11.0, "rules": -11.5,
+                "raising": -9.5, "gunboat": -11.0, "coda": -13.5}
 
 # music rides (start, end, dB): keep the quiet sentence-final words on top; the band blooms again in the gap after them
 DIPS = [(7.30, 8.00, -3.0),     # the accelerating heartbeat under "killed twenty-one people."
@@ -37,11 +37,12 @@ DIPS = [(7.30, 8.00, -3.0),     # the accelerating heartbeat under "killed twent
 
 # report sections = shots
 _s = lambda i: T.shot_t(i)
-REPORT = [("hook (1)", 0.0, _s(1)[1]), ("tank (2)", *_s(2)), ("leak (3)", *_s(3)), ("groan (4)", *_s(4)),
-          ("pump (5)", *_s(5)), ("tear (6)", *_s(6)), ("wave (7)", *_s(7)), ("engine (8)", *_s(8)),
-          ("lift (9)", *_s(9)), ("pause (10)", *_s(10)), ("thick (11)", *_s(11)), ("mountain (12)", *_s(12)),
-          ("killed (13)", *_s(13)), ("mountainof (14)", *_s(14)), ("rule (15)", _s(15)[0], _s(15)[1]),
-          ("memory (16)", _s(16)[0], T.DUR)]
+REPORT = [("hook (1)", 0.0, _s(1)[1]), ("picnic (2)", *_s(2)), ("speed queen (3)", *_s(3)),
+          ("boarders (4)", *_s(4)), ("lifeboats (5)", *_s(5)), ("list (6)", *_s(6)),
+          ("capsize (7)", *_s(7)), ("luckily (8)", *_s(8)), ("unluckily (9)", *_s(9)),
+          ("bowl (10)", *_s(10)), ("bookshelf (11)", *_s(11)), ("tip (12)", *_s(12)),
+          ("stability (13)", *_s(13)), ("drills (14)", *_s(14)), ("raising (15)", *_s(15)),
+          ("gunboat (16)", *_s(16)), ("coda (17)", _s(17)[0], T.DUR)]
 
 
 def log(*a):
