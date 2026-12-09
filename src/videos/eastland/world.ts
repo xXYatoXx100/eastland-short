@@ -10,7 +10,7 @@ import { Batch, boxGeo, V, lam, quad, Kit, Ray, kitClone, buildTown, flagTex, D0
 import { ctex, rep, cobbleHD, stoneHD, brick, beam, planksHD, waterNear, waterFar, cloudHD } from "./paint";
 import { Pen } from "./toon";
 import { LIGHTS, LOOK, LightPreset } from "./lights";
-import { TONE, CHAR, twoTone, untone } from "./shade";
+import { TONE, CHAR, LFB, twoTone, untone } from "./shade";
 import { NOINK } from "./ink";
 import { Pool, Actor, Fx, stage, CamInfo } from "./cast";
 import {
@@ -120,11 +120,12 @@ export class World {
   private bowlTable = new THREE.Group();
   private bookshelf = new THREE.Group();
   private desk = new THREE.Group();
+  private M: Mats = {};
   private frustum = new THREE.Frustum();
   private m4 = new THREE.Matrix4(); private v = new THREE.Vector3(); private sph = new THREE.Sphere();
 
   constructor(kit: Kit) {
-    const R = this.root, M: Mats = {};
+    const R = this.root, M: Mats = this.M;
     // ---- sky + light (identical rig to the bridge/angers/molasses shorts) ----
     this.skyMat = new THREE.ShaderMaterial({
       uniforms: { c0: { value: new THREE.Color() }, c1: { value: new THREE.Color() }, c2: { value: new THREE.Color() },
@@ -321,7 +322,7 @@ export class World {
     }
 
     // ---- the 1915 city across the river (sight-line culling of any building in front of a lens) ----
-    buildTown(R, kit, this.sightLines());
+    buildTown(R, kit, sightLines());
 
     // ---- foreground framing objects ----
     for (const fg of FOREGROUND) {
@@ -409,7 +410,7 @@ export class World {
     const side = id >= 7 && id <= 14 ? cap : raised ? 1 - lift : 0;
     this.ship.rotation.x = -ROLL * side; // toward the wharf (-z)
     this.ship.position.set(0, 0.25 * lift, SHIP_Z);
-    this.hull.material = raised ? M.hullGrey : M.hull;
+    this.hull.material = raised ? this.M.hullGrey : this.M.hull;
     this.turret.visible = raised;
     for (const sp of this.smoke) sp.visible = id < 7;
     this.gangplanks.visible = id < 7;
