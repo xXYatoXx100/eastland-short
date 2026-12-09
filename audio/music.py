@@ -165,7 +165,7 @@ def build():
     # ---- 3 boarders 15.10-22.27: the crowd comes aboard, brushes and a busier piano
     drone(b, 15.2, 7.0, (48, 55, 60), 0.30)
     oompah(b, 15.2, 22.2, 48, CCH[:3], vel=0.55)
-    rag(b, motif(15.4, Q / 2) + [(19.0 + i * Q / 2, m, v * 0.8) for i, (m, v) in enumerate(motif(0))], 0.29)
+    rag(b, motif(15.4, Q / 2) + [(19.0 + i * Q / 2, m, v * 0.8) for i, (_, m, v) in enumerate(motif(0))], 0.29)
     for t in (16.2, 18.2, 20.2):
         b.add("brush", I.brush(0.45, _r(), dur=0.5, swish=True), t, -0.2)
     snare_fig(b, [15.45 + k * Q for k in range(13)], 0.25)
@@ -199,7 +199,7 @@ def build():
     for k, m in enumerate((65, 62, 58, 53)):
         b.add("stab", I.brass(F(m), 1.0, 0.6, _r(), "horn", scoop=-8.0, fall=-45.0), 39.5 + 0.42 * k, 0.1)
     roll_to(b, 40.0, 40.6, 0.18, 0.55)
-    rag(b, [(41.2 + i * Q, m, v * 0.6) for i, (m, v) in enumerate(motif(0)[:5])], 0.22)
+    rag(b, [(41.2 + i * Q, m, v * 0.6) for i, (_, m, v) in enumerate(motif(0)[:5])], 0.22)
     oompah(b, 41.4, 47.4, 41, DM, vel=0.38)
     snare_fig(b, [41.5 + k * Q * 1.5 for k in range(7)], 0.22)
     b.cues.append((38.27, "capsize: crash and falling horns at 39.0 s, splash roll at 40.2 s, then a limping oom-pah"))
