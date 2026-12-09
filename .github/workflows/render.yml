@@ -15,6 +15,10 @@ on:
         description: Run ID to reuse (only when assemble_only is true)
         required: false
         default: ''
+      audio_run:
+        description: Optional separate run ID to take the soundtrack from
+        required: false
+        default: ''
       scale:
         description: Remotion output scale (1.3333333333333333 = 1440x2560 vertical)
         default: '1.3333333333333333'
@@ -142,10 +146,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           RUN=${{ inputs.source_run }}
+          AUDIO_RUN=${{ inputs.audio_run }}
+          [ -z "$AUDIO_RUN" ] && AUDIO_RUN="$RUN"
           for n in $(seq -w 1 20); do
             gh run download "$RUN" -n "chunk-$n" -D parts
           done
-          gh run download "$RUN" -n soundtrack -D soundtrack
+          gh run download "$AUDIO_RUN" -n soundtrack -D soundtrack
       - name: Concatenate and mux
         run: |
           : > concat.txt
