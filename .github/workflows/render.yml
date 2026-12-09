@@ -1,0 +1,173 @@
+name: Render Eastland short (20-way parallel)
+
+on:
+  workflow_dispatch:
+    inputs:
+      audio_only:
+        description: Only build the soundtrack (skip the picture)
+        type: boolean
+        default: false
+      assemble_only:
+        description: Reuse artifacts from a previous run instead of re-rendering
+        type: boolean
+        default: false
+      source_run:
+        description: Run ID to reuse (only when assemble_only is true)
+        required: false
+        default: ''
+      scale:
+        description: Remotion output scale (1.3333333333333333 = 1440x2560 vertical)
+        default: '1.3333333333333333'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Install Python dependencies
+        run: python3 -m pip install --disable-pip-version-check numpy scipy
+      - name: Prepare the narration (user-recorded mp3 -> 48 kHz mono wav)
+        run: python3 voice/build_voice.py
+      - name: Build soundtrack
+        run: python3 mix.py
+        working-directory: audio
+      - name: Guard the durations (mix must match the picture)
+        run: |
+          python3 - <<'PY'
+          import subprocess, sys
+          want = 2597 / 30.0
+          out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                "-of", "csv=p=0", "audio/mix.wav"], capture_output=True, text=True).stdout.strip()
+          got = float(out)
+          print(f"mix {got:.3f} s, picture {want:.3f} s")
+          sys.exit(0 if abs(got - want) <= 0.30 else 1)
+          PY
+      - name: Upload audio
+        uses: actions/upload-artifact@v4
+        with:
+          name: soundtrack
+          path: |
+            audio/mix.wav
+            audio/cues.md
+            audio/stem_voice.wav
+            voice/voice.wav
+            voice/words.json
+          retention-days: 7
+
+  chunks:
+    if: ${{ !inputs.assemble_only && !inputs.audio_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        index: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install Node dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Ensure Chrome
+        run: npx remotion browser ensure
+      - name: Render chunk
+        run: |
+          IDX=${{ matrix.index }}
+          ID=$(printf '%02d' "$IDX")
+          SCALE=${{ inputs.scale }}
+          case "$SCALE" in 1.333*) SCALE=1.3333333333333333 ;; esac
+          START=$(( (IDX - 1) * 2597 / 20 ))
+          END=$(( IDX * 2597 / 20 - 1 ))
+          echo "chunk $ID: frames $START-$END" | tee -a "$GITHUB_STEP_SUMMARY"
+          npx remotion render src/index.ts EastlandShort "out/part-$ID.mp4" \
+            --frames="$START-$END" --codec h264 --crf 16 --scale="$SCALE" \
+            --gl=swangle --concurrency 2 --log=error --timeout=120000
+          printf '{"chunk":%d,"start":%d,"end":%d,"done":true,"utc":"%s"}\n' \
+            "$IDX" "$START" "$END" "$(date -u +%FT%TZ)" > "progress-$ID.json"
+      - name: Upload chunk
+        uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.index >= 10 && matrix.index || format('0{0}', matrix.index) }}
+          path: |
+            out/part-*.mp4
+            progress-*.json
+          retention-days: 7
+
+  assemble:
+    needs: [audio, chunks]
+    if: ${{ always() && !inputs.audio_only && (needs.audio.result == 'success' || inputs.assemble_only) && (needs.chunks.result == 'success' || inputs.assemble_only) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install ffmpeg binary
+        run: |
+          npm install --no-audit --no-fund ffmpeg-static
+          test -x node_modules/ffmpeg-static/ffmpeg || { echo "ffmpeg-static did not install"; ls node_modules/ffmpeg-static; exit 1; }
+          echo "FF=$PWD/node_modules/ffmpeg-static/ffmpeg" >> "$GITHUB_ENV"
+      - name: Download current-run artifacts
+        if: ${{ !inputs.assemble_only }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          path: parts
+          merge-multiple: true
+      - name: Download soundtrack from current run
+        if: ${{ !inputs.assemble_only }}
+        uses: actions/download-artifact@v4
+        with:
+          name: soundtrack
+          path: soundtrack
+      - name: Download prior-run artifacts
+        if: ${{ inputs.assemble_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN=${{ inputs.source_run }}
+          for n in $(seq -w 1 20); do
+            gh run download "$RUN" -n "chunk-$n" -D parts
+          done
+          gh run download "$RUN" -n soundtrack -D soundtrack
+      - name: Concatenate and mux
+        run: |
+          : > concat.txt
+          for n in $(seq -w 1 20); do echo "file 'parts/out/part-$n.mp4'" >> concat.txt; done
+          "$FF" -y -f concat -safe 0 -i concat.txt \
+            -c:v libx264 -crf 16 -preset veryfast -pix_fmt yuv420p silent.mp4
+          "$FF" -y -i silent.mp4 -i soundtrack/audio/mix.wav \
+            -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k \
+            -shortest -movflags +faststart final.mp4
+          "$FF" -i final.mp4 2>&1 | grep -E "Duration|Stream" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Make a review contact sheet
+        run: |
+          "$FF" -y -v error -i final.mp4 -vf "fps=1/2,scale=180:320,tile=8x6" -frames:v 1 review-sheet.jpg
+      - name: Upload final video
+        uses: actions/upload-artifact@v4
+        with:
+          name: eastland-short-final
+          path: final.mp4
+          retention-days: 30
+      - name: Upload review sheet
+        uses: actions/upload-artifact@v4
+        with:
+          name: review-sheet
+          path: review-sheet.jpg
+          retention-days: 30

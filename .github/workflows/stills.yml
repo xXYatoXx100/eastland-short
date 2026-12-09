@@ -1,0 +1,93 @@
+# Review stills, rendered on GitHub's runners (never on the laptop: software WebGL pins both
+# cores and the box sits at its thermal wall).
+#
+# NOTE: `remotion still` never advances R3F. @remotion/three sets frameloop='never' while
+# rendering and only mounts its ManualFrameRenderer when videoEnabled is true, which a still
+# render does not set - so stills come out empty. A one-frame VIDEO render takes the normal
+# per-frame advance path and is decoded to PNG with ffmpeg instead.
+name: Stills
+
+on:
+  workflow_dispatch:
+    inputs:
+      frames:
+        description: Space separated frame numbers
+        default: "90 300 410 520 750 920 1000 1200 1290 1380 1500 1620 1750 1960 2150 2290 2390 2470 2550 2580"
+      scale:
+        description: Output scale
+        default: "0.45"
+      comp:
+        description: Composition id
+        default: "EastlandShort"
+      diag:
+        description: Draw the debug overlay
+        default: "false"
+      chrome_mode:
+        description: headless-shell or chrome-for-testing
+        default: "chrome-for-testing"
+      loglevel:
+        description: remotion log level
+        default: "error"
+      plain:
+        description: use the exact proven angers render command (no scale / no chromium flags / no chrome-mode)
+        default: "true"
+
+permissions:
+  contents: read
+
+jobs:
+  stills:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install deps
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Ensure Chrome
+        run: npx remotion browser ensure --chrome-mode=${{ inputs.chrome_mode }}
+      - name: Versions
+        run: |
+          node -v
+          npm ls react react-dom three @react-three/fiber @react-three/postprocessing @remotion/three remotion || true
+      - name: Render a clip per frame and pick the middle frame
+        shell: bash
+        env:
+          PLAIN: ${{ inputs.plain }}
+        run: |
+          mkdir -p out seq
+          for F in ${{ inputs.frames }}; do
+            if [ "$PLAIN" = "true" ]; then
+              START=$((F-10)); END=$((F+10)); MID=10
+              [ $START -lt 0 ] && START=0 && END=20 && MID=$F
+              echo "frame $F (clip $START-$END)"
+              npx remotion render src/index.ts ${{ inputs.comp }} "out/clip.mp4" \
+                --frames="$START-$END" --codec h264 --crf 16 \
+                --gl=swangle --concurrency 2 --log=${{ inputs.loglevel }} --timeout=120000 \
+                || { echo "frame $F FAILED"; continue; }
+            else
+              START=$F; END=$F; MID=0
+              npx remotion render src/index.ts ${{ inputs.comp }} "out/clip.mp4" \
+                --frames="$START-$END" --scale=${{ inputs.scale }} \
+                --gl=swangle --chromium-flags='{"enable-unsafe-swiftshader": true}' \
+                --chrome-mode=${{ inputs.chrome_mode }} \
+                --props="{\"diag\": ${{ inputs.diag }}}" --log=${{ inputs.loglevel }} --concurrency=1 \
+                || { echo "frame $F FAILED"; continue; }
+            fi
+            rm -rf seq && mkdir -p seq
+            npx remotion ffmpeg -y -loglevel error -i "out/clip.mp4" "seq/g%03d.png" || echo "decode $F FAILED"
+            N=$(printf '%03d' $((MID+1)))
+            cp -f "seq/g${N}.png" "out/f${F}.png" 2>/dev/null || echo "pick $F FAILED"
+            rm -f out/clip.mp4
+          done
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stills
+          path: out/*.png
+          if-no-files-found: error

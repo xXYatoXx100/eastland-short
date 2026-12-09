@@ -1,0 +1,45 @@
+name: Compress a rendered short for review
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Run whose molasses-short-final artifact should be compressed
+        required: true
+      height:
+        description: Output height (720 = review copy, 1080 = web copy)
+        default: '720'
+      crf:
+        description: x264 quality (higher = smaller)
+        default: '30'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  compress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Install ffmpeg
+        run: |
+          npm install --no-audit --no-fund ffmpeg-static
+          test -x node_modules/ffmpeg-static/ffmpeg
+          echo "FF=$PWD/node_modules/ffmpeg-static/ffmpeg" >> "$GITHUB_ENV"
+      - name: Download the master
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ inputs.run_id }} -n molasses-short-final -D in
+      - name: Re-encode
+        run: |
+          ls -la in
+          "$FF" -y -v warning -i in/final.mp4 \
+            -vf "scale=-2:${{ inputs.height }}" -c:v libx264 -crf ${{ inputs.crf }} -preset veryfast \
+            -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart review.mp4
+          ls -la review.mp4 | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: review-copy
+          path: review.mp4
+          retention-days: 14
