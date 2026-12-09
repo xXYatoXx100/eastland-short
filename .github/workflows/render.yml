@@ -95,14 +95,16 @@ jobs:
           ID=$(printf '%02d' "$IDX")
           SCALE=${{ inputs.scale }}
           case "$SCALE" in 1.333*) SCALE=1.3333333333333333 ;; esac
-          START=$(( (IDX - 1) * 2597 / 20 ))
+          BASE=$(( (IDX - 1) * 2597 / 20 ))
           END=$(( IDX * 2597 / 20 - 1 ))
-          echo "chunk $ID: frames $START-$END" | tee -a "$GITHUB_STEP_SUMMARY"
+          LEAD=3; [ "$IDX" -eq 1 ] && LEAD=0
+          START=$((BASE - LEAD))
+          echo "chunk $ID: frames $START-$END (drop $LEAD leading init frames)" | tee -a "$GITHUB_STEP_SUMMARY"
           npx remotion render src/index.ts EastlandShort "out/part-$ID.mp4" \
             --frames="$START-$END" --codec h264 --crf 16 --scale="$SCALE" \
             --gl=swangle --concurrency 2 --log=error --timeout=120000
-          printf '{"chunk":%d,"start":%d,"end":%d,"done":true,"utc":"%s"}\n' \
-            "$IDX" "$START" "$END" "$(date -u +%FT%TZ)" > "progress-$ID.json"
+          printf '{"chunk":%d,"start":%d,"end":%d,"lead":%d,"done":true,"utc":"%s"}\n' \
+            "$IDX" "$BASE" "$END" "$LEAD" "$(date -u +%FT%TZ)" > "progress-$ID.json"
       - name: Upload chunk
         uses: actions/upload-artifact@v4
         with:
@@ -154,9 +156,18 @@ jobs:
           gh run download "$AUDIO_RUN" -n soundtrack -D soundtrack
       - name: Concatenate and mux
         run: |
-          : > concat.txt
-          for n in $(seq -w 1 20); do echo "file 'parts/out/part-$n.mp4'" >> concat.txt; done
-          "$FF" -y -f concat -safe 0 -i concat.txt \
+          INPUTS=""; FILTER=""; FIRST=1
+          for n in $(seq 1 20); do
+            ID=$(printf '%02d' "$n")
+            INPUTS="$INPUTS -i parts/out/part-$ID.mp4"
+            LEAD=3; [ "$n" -eq 1 ] && LEAD=0
+            [ "$FIRST" = 0 ] && FILTER="$FILTER;"
+            FILTER="${FILTER}[$((n-1)):v]trim=start_frame=$LEAD,setpts=PTS-STARTPTS[v$ID]"
+            FIRST=0
+          done
+          for n in $(seq 1 20); do ID=$(printf '%02d' "$n"); FILTER="$FILTER[v$ID]"; done
+          FILTER="${FILTER}concat=n=20:v=1:a=0[out]"
+          "$FF" -y $INPUTS -filter_complex "$FILTER" -map "[out]" \
             -c:v libx264 -crf 16 -preset veryfast -pix_fmt yuv420p silent.mp4
           "$FF" -y -i silent.mp4 -i soundtrack/audio/mix.wav \
             -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k \
