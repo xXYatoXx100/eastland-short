@@ -163,7 +163,7 @@ def cues(words_path=None):
         t = at(word, 2)
         add(Cue(t, "rivet", f"rivet and rope hammering as weight is added up top ({k + 1}/8)",
                 (lambda rr_=rr(): (rope_hit(rr_, 1.0), 0.0)), -15 + 0.4 * k,
-                p=-0.25 + 0.08 * k, send=0.2, group="rivets", **far(t, -8.0)))
+                p=-0.25 + 0.08 * k, group="rivets", **far(t, -8.0)))
     add(Cue(at("balance.", 2), "top_creak", "the added weight settles on the upper deck (shot 5)",
             lambda: (creak(1.4, rng(114), 120, 230, 1.1), 0.0), -16, p=0.2, send=0.2))
 
@@ -189,7 +189,7 @@ def cues(words_path=None):
 
     # ---------------------------------------------------------------- 7 the capsize
     add(Cue(T.CAPSIZE_T - 2 / T.FPS, "capsize_groan", "THE CAPSIZE: the whole hull groans and rolls (shot 7)",
-            lambda: (groan(2.6, rng(125), 22, 120, 1.8), 0.0), -9, send=0.12, group="capsize", **far(T.CAPSIZE_T, -8.0)))
+            lambda: (groan(2.6, rng(125), 22, 120, 1.8), 0.0), -9, group="capsize", **far(T.CAPSIZE_T, -8.0)))
     add(Cue(at("rolled", 2), "roll_creak", "deck and rails tearing as she rolls onto her side (shot 7)",
             lambda: (_mix(G.timber_scrape(rng(126), 1.5), G.wood_crack(rng(127)) * 0.7), 0.0), -10,
             send=0.14, group="capsize"))
@@ -260,7 +260,7 @@ def cues(words_path=None):
         t = at(word, 2)
         add(Cue(t, "drill_hammer", f"a hammer on the new lifeboat fittings ({k + 1}/3)",
                 (lambda rr_=rr(): (G.hammer_hit(rr_, 0.6), 0.0)), -17, p=0.3 - 0.3 * k,
-                send=0.18, group="drills", **far(t, -8.0)))
+                group="drills", **far(t, -8.0)))
     add(Cue(at("voyage.", 2), "paper_four", "the form closed at the end of the voyage rule (shot 14)",
             lambda: (G.paper_rustle(rng(155), 0.7), 0.0), -19, p=-0.2, send=0.12, group="paper"))
 
@@ -269,7 +269,7 @@ def cues(words_path=None):
         t = at(word, 2)
         add(Cue(t, "crane", f"a dock crane takes the strain as she is raised ({k + 1}/3)",
                 (lambda rr_=rr(): (G.crane_clank(rr_, 1.0), 0.0)), -14 + 0.5 * k,
-                p=-0.2 + 0.2 * k, send=0.2, group="crane", **far(t, -8.0)))
+                p=-0.2 + 0.2 * k, group="crane", **far(t, -8.0)))
     add(Cue(at("sold", 2), "crane_strain", "cable strain and a long hull groan (shot 15)",
             lambda: (_mix(G.rope_strain(rng(156), 1.2, 1.0), groan(1.8, rng(157), 24, 50, 0.8)), 0.0),
             -14, send=0.2, group="crane"))
